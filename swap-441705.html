@@ -3,75 +3,127 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>RACE RESULT 441705 — Slot Swap</title>
+  <title>RACE RESULT 441705 — Ekiden 21-Field Slot Swap</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; color: #111; }
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 1080px; margin: 24px auto; padding: 0 16px; color: #111; }
+    h2 { margin-bottom: 6px; }
+    .sub { color: #555; font-size: 13px; margin-bottom: 16px; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
-    input, select, button { padding: 8px 10px; font-size: 14px; }
-    button { cursor: pointer; }
+    input, select, button { padding: 8px 10px; font-size: 14px; border: 1px solid #ccc; border-radius: 6px; }
+    button { cursor: pointer; background: #f3f4f6; font-weight: 500; }
+    button:hover { background: #e5e7eb; }
+    button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    button.primary:hover { background: #1d4ed8; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
     th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; }
-    th { background: #f5f5f5; }
-    .changed { background: #fff8db; }
-    pre { background: #f4f4f4; padding: 10px; overflow: auto; font-size: 12px; }
+    th { background: #f5f5f5; position: sticky; top: 0; }
+    tr.changed { background: #fff8db; font-weight: 500; }
+    pre { background: #f4f4f4; padding: 12px; border-radius: 6px; overflow: auto; font-size: 12px; max-height: 300px; }
+    .status { font-size: 13px; color: #333; }
+    .badge { display: inline-block; padding: 2px 6px; font-size: 11px; border-radius: 4px; background: #eef2ff; color: #3730a3; }
   </style>
 </head>
 <body>
-  <h2>Event 441705 — Slot Swap Workbench</h2>
+  <h2>Event 441705 — Ekiden Slot Swap Workbench</h2>
+  <div class="sub">Swaps all 21 runner fields between slots 1–7. Primary row key <code>bib</code> (slot 1) is protected automatically.</div>
 
   <div class="row">
-    <input id="workerUrl" type="url" placeholder="https://rr-swap-441705.<sub}.workers.dev" style="min-width:300px" />
-    <input id="token" type="password" placeholder="Worker SWAP_TOKEN" />
+    <input id="workerUrl" type="url" placeholder="https://rr-swap-441705.<your-subdomain>.workers.dev" style="min-width: 340px;" />
+    <input id="token" type="password" placeholder="Worker SWAP_TOKEN" style="min-width: 180px;" />
     <button id="loadBtn" type="button">Load Data</button>
   </div>
 
   <div class="row">
-    <input id="bibSearch" type="text" placeholder="Filter by Bib or Name..." />
-    <select id="bibSelect"></select>
+    <input id="bibSearch" type="text" placeholder="Filter by Bib or FullName..." style="min-width: 220px;" />
+    <select id="bibSelect" style="min-width: 240px;"></select>
     <label>Slot A:
       <select id="slotA">
         <option value="1">1 (base)</option>
-        <option value="2">2</option><option value="3">3</option><option value="4">4</option>
-        <option value="5">5</option><option value="6">6</option><option value="7">7</option>
+        <option value="2" selected>2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+        <option value="7">7</option>
       </select>
     </label>
     <label>Slot B:
       <select id="slotB">
         <option value="1">1 (base)</option>
-        <option value="2" selected>2</option><option value="3">3</option><option value="4">4</option>
-        <option value="5">5</option><option value="6">6</option><option value="7">7</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5" selected>5</option>
+        <option value="6">6</option>
+        <option value="7">7</option>
       </select>
     </label>
-    <label><input id="includeBibSlots" type="checkbox" /> Also swap bib2–bib7</label>
     <button id="swapBtn" type="button">Swap Slots in Memory</button>
+    <button id="resetRowBtn" type="button">Reset Selected Bib</button>
   </div>
 
   <div class="row">
-    <button id="pushBtn" type="button">Push Modified Rows to Worker</button>
-    <span id="status"></span>
+    <button id="pushBtn" class="primary" type="button">Push Modified Rows to Worker</button>
+    <label><input id="changedOnly" type="checkbox" checked /> Show changed fields only</label>
+    <span id="status" class="status"></span>
   </div>
 
   <table>
     <thead>
-      <tr><th>Field</th><th>Original</th><th>Current</th></tr>
+      <tr>
+        <th style="width: 220px;">Field</th>
+        <th>Original</th>
+        <th>Current (After Swap)</th>
+      </tr>
     </thead>
     <tbody id="diffBody"></tbody>
   </table>
 
-  <h3>Outbound JSON Payload (Modified Rows Only)</h3>
+  <h3>Outbound JSON Payload <span id="dirtyCount" class="badge">0 rows</span></h3>
   <pre id="payloadPreview">[]</pre>
 
 <script>
 const READ_URL = "https://api.raceresult.com/441705/X0JGMNX7UVGMIYSDN00Z5EYSXNDHHGCW";
+
+const EKIDEN_PREFIXES = [
+  "bib",
+  "fullname",
+  "firstname",
+  "lastname",
+  "registrationid",
+  "registrationdate",
+  "eventt",
+  "finishert",
+  "nationality",
+  "gender",
+  "dateofbirth",
+  "icnopassportno",
+  "cellphone",
+  "email",
+  "street",
+  "zip",
+  "city",
+  "country",
+  "medicalcondition",
+  "emergencycontactno",
+  "emergencycontact"
+];
+
+const slotField = (prefix, slot) => (slot === 1 ? prefix : `${prefix}${slot}`);
+
+const ALL_EKIDEN_FIELDS = EKIDEN_PREFIXES.flatMap((p) => [
+  p,
+  ...Array.from({ length: 6 }, (_, i) => `${p}${i + 2}`)
+]);
+
 let rows = [];
 let originals = new Map();
 let dirtyBibs = new Set();
 
-const slotField = (prefix, slot) => slot === 1 ? prefix : `${prefix}${slot}`;
-
 function getCaseInsensitive(obj, key) {
+  if (!obj) return "";
   if (key in obj) return obj[key];
-  const found = Object.keys(obj).find(k => k.toLowerCase() === key.toLowerCase());
+  const found = Object.keys(obj).find((k) => k.toLowerCase() === key.toLowerCase());
   return found ? obj[found] : "";
 }
 
@@ -79,39 +131,58 @@ function getBib(row) {
   return String(getCaseInsensitive(row, "bib") ?? "").trim();
 }
 
+function swapEkidenSlots(row, slotA, slotB) {
+  if (slotA === slotB) return;
+  for (const prefix of EKIDEN_PREFIXES) {
+    const kA = slotField(prefix, slotA);
+    const kB = slotField(prefix, slotB);
+
+    // Protect the primary row key `bib` (slot 1)
+    if (kA === "bib" || kB === "bib") continue;
+
+    const vA = getCaseInsensitive(row, kA);
+    const vB = getCaseInsensitive(row, kB);
+    row[kA] = vB;
+    row[kB] = vA;
+  }
+}
+
 function populateSelect() {
   const q = document.getElementById("bibSearch").value.trim().toLowerCase();
   const sel = document.getElementById("bibSelect");
   const current = sel.value;
-  const filtered = rows.filter(r => {
+
+  const filtered = rows.filter((r) => {
     const bib = getBib(r).toLowerCase();
     const name = String(getCaseInsensitive(r, "fullname") ?? "").toLowerCase();
     return !q || bib.includes(q) || name.includes(q);
   });
-  sel.innerHTML = filtered.map(r => {
+
+  sel.innerHTML = filtered.map((r) => {
     const bib = getBib(r);
     const name = getCaseInsensitive(r, "fullname");
-    return `<option value="${bib}">${bib} — ${name || "(no name)"}</option>`;
+    const mark = dirtyBibs.has(bib) ? " *" : "";
+    return `<option value="${bib}">${bib} — ${name || "(no name)"}${mark}</option>`;
   }).join("");
-  if (current && [...sel.options].some(o => o.value === current)) sel.value = current;
+
+  if (current && [...sel.options].some((o) => o.value === current)) {
+    sel.value = current;
+  }
   renderDiff();
 }
 
 function buildUpdates() {
   const updates = [];
   for (const bib of dirtyBibs) {
-    const row = rows.find(r => getBib(r) === bib);
+    const row = rows.find((r) => getBib(r) === bib);
     const orig = originals.get(bib);
     if (!row || !orig) continue;
+
     const patch = { bib: isNaN(Number(bib)) ? bib : Number(bib) };
-    const prefixes = ["fullname", "ic", "bib2", "bib3", "bib4", "bib5", "bib6", "bib7"];
-    const fields = [
-      ...Array.from({ length: 7 }, (_, i) => slotField("fullname", i + 1)),
-      ...Array.from({ length: 7 }, (_, i) => slotField("ic", i + 1)),
-      "bib2", "bib3", "bib4", "bib5", "bib6", "bib7"
-    ];
     let anyChange = false;
-    for (const f of fields) {
+
+    for (const f of ALL_EKIDEN_FIELDS) {
+      if (f === "bib") continue; // primary key already set above
       const beforeVal = getCaseInsensitive(orig, f);
       const afterVal = getCaseInsensitive(row, f);
       if (String(beforeVal ?? "") !== String(afterVal ?? "")) {
@@ -119,6 +190,7 @@ function buildUpdates() {
         anyChange = true;
       }
     }
+
     if (anyChange) updates.push(patch);
   }
   return updates;
@@ -126,66 +198,80 @@ function buildUpdates() {
 
 function renderDiff() {
   const bib = document.getElementById("bibSelect").value;
-  const row = rows.find(r => getBib(r) === bib);
+  const row = rows.find((r) => getBib(r) === bib);
   const orig = originals.get(bib);
   const tbody = document.getElementById("diffBody");
+  const changedOnly = document.getElementById("changedOnly").checked;
+
   if (!row || !orig) {
-    tbody.innerHTML = "";
+    tbody.innerHTML = `<tr><td colspan="3" style="color:#666;">Load data and select a participant bib.</td></tr>`;
   } else {
-    const fields = [
-      ...Array.from({ length: 7 }, (_, i) => slotField("fullname", i + 1)),
-      ...Array.from({ length: 7 }, (_, i) => slotField("ic", i + 1)),
-      "bib2", "bib3", "bib4", "bib5", "bib6", "bib7"
-    ];
-    tbody.innerHTML = fields.map(f => {
+    const trs = [];
+    for (const f of ALL_EKIDEN_FIELDS) {
       const bVal = getCaseInsensitive(orig, f) ?? "";
       const aVal = getCaseInsensitive(row, f) ?? "";
       const changed = String(bVal) !== String(aVal);
-      return `<tr class="${changed ? "changed" : ""}"><td>${f}</td><td>${bVal}</td><td>${aVal}</td></tr>`;
-    }).join("");
+      if (changedOnly && !changed) continue;
+      trs.push(
+        `<tr class="${changed ? "changed" : ""}"><td>${f}</td><td>${bVal}</td><td>${aVal}</td></tr>`
+      );
+    }
+    tbody.innerHTML = trs.length
+      ? trs.join("")
+      : `<tr><td colspan="3" style="color:#666;">No changes on this bib yet.</td></tr>`;
   }
-  document.getElementById("payloadPreview").textContent = JSON.stringify(buildUpdates(), null, 2);
+
+  const updates = buildUpdates();
+  document.getElementById("dirtyCount").textContent = `${updates.length} row${updates.length === 1 ? "" : "s"}`;
+  document.getElementById("payloadPreview").textContent = JSON.stringify(updates, null, 2);
 }
 
 document.getElementById("loadBtn").addEventListener("click", async () => {
   const status = document.getElementById("status");
   status.textContent = "Loading...";
-  const res = await fetch(READ_URL);
-  const data = await res.json();
-  rows = Array.isArray(data) ? data : (data.data || []);
-  originals = new Map(rows.map(r => [getBib(r), structuredClone(r)]));
-  dirtyBibs.clear();
-  populateSelect();
-  status.textContent = `Loaded ${rows.length} participants.`;
+  try {
+    const res = await fetch(READ_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    rows = Array.isArray(data) ? data : (data.data || []);
+    originals = new Map(rows.map((r) => [getBib(r), structuredClone(r)]));
+    dirtyBibs.clear();
+    populateSelect();
+    status.textContent = `Loaded ${rows.length} participant(s).`;
+  } catch (err) {
+    status.textContent = `Load failed: ${err.message}`;
+  }
 });
 
 document.getElementById("bibSearch").addEventListener("input", populateSelect);
 document.getElementById("bibSelect").addEventListener("change", renderDiff);
+document.getElementById("changedOnly").addEventListener("change", renderDiff);
 
 document.getElementById("swapBtn").addEventListener("click", () => {
   const bib = document.getElementById("bibSelect").value;
-  const row = rows.find(r => getBib(r) === bib);
+  const row = rows.find((r) => getBib(r) === bib);
   if (!row) return;
   const a = Number(document.getElementById("slotA").value);
   const b = Number(document.getElementById("slotB").value);
-  if (a === b) return;
-
-  const prefixes = ["fullname", "ic"];
-  if (document.getElementById("includeBibSlots").checked) {
-    for (let s = 2; s <= 7; s++) {
-      if (s === a || s === b) prefixes.push(`bib${s}`);
-    }
+  if (a === b) {
+    document.getElementById("status").textContent = "Choose two different slots.";
+    return;
   }
-  for (const p of prefixes) {
-    const kA = slotField(p, a);
-    const kB = slotField(p, b);
-    const vA = getCaseInsensitive(row, kA);
-    const vB = getCaseInsensitive(row, kB);
-    row[kA] = vB;
-    row[kB] = vA;
-  }
+  swapEkidenSlots(row, a, b);
   dirtyBibs.add(bib);
-  renderDiff();
+  populateSelect();
+  document.getElementById("status").textContent = `Swapped slot ${a} ↔ slot ${b} for bib ${bib} in memory.`;
+});
+
+document.getElementById("resetRowBtn").addEventListener("click", () => {
+  const bib = document.getElementById("bibSelect").value;
+  const orig = originals.get(bib);
+  if (!orig) return;
+  const idx = rows.findIndex((r) => getBib(r) === bib);
+  if (idx !== -1) rows[idx] = structuredClone(orig);
+  dirtyBibs.delete(bib);
+  populateSelect();
+  document.getElementById("status").textContent = `Reset bib ${bib} to original values.`;
 });
 
 document.getElementById("pushBtn").addEventListener("click", async () => {
@@ -193,29 +279,35 @@ document.getElementById("pushBtn").addEventListener("click", async () => {
   const token = document.getElementById("token").value.trim();
   const updates = buildUpdates();
   const status = document.getElementById("status");
+
   if (!workerUrl || !token || updates.length === 0) {
-    status.textContent = "Need Worker URL, token, and at least one swapped bib.";
+    status.textContent = "Enter Worker URL, SWAP_TOKEN, and swap at least one bib first.";
     return;
   }
+
   status.textContent = `Pushing ${updates.length} record(s)...`;
-  const res = await fetch(workerUrl, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${token}`
-    },
-    body: JSON.stringify({ updates })
-  });
-  const text = await res.text();
-  status.textContent = `HTTP ${res.status}: ${text}`;
-  if (res.ok) {
-    for (const u of updates) {
-      const bib = String(u.bib);
-      const row = rows.find(r => getBib(r) === bib);
-      if (row) originals.set(bib, structuredClone(row));
-      dirtyBibs.delete(bib);
+  try {
+    const res = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      },
+      body: JSON.stringify({ updates })
+    });
+    const text = await res.text();
+    status.textContent = `HTTP ${res.status}: ${text}`;
+    if (res.ok) {
+      for (const u of updates) {
+        const bib = String(u.bib);
+        const row = rows.find((r) => getBib(r) === bib);
+        if (row) originals.set(bib, structuredClone(row));
+        dirtyBibs.delete(bib);
+      }
+      populateSelect();
     }
-    renderDiff();
+  } catch (err) {
+    status.textContent = `Push failed: ${err.message}`;
   }
 });
 </script>
