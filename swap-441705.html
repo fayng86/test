@@ -274,6 +274,7 @@
 
 <script>
 const READ_URL = "https://api.raceresult.com/441705/X0JGMNX7UVGMIYSDN00Z5EYSXNDHHGCW";
+const DEFAULT_WORKER_URL = "https://rr-swap-441705.fayng86.workers.dev/";
 
 const FIELD_GROUPS = [
   {
@@ -320,12 +321,7 @@ const FIELD_GROUPS = [
 ];
 
 const FLAT_FIELDS = FIELD_GROUPS.flatMap((g) => g.fields);
-const EKIDEN_PREFIXES = FLAT_FIELDS.map((f) => f.prefix);
 const slotField = (prefix, slot) => (slot === 1 ? prefix : `${prefix}${slot}`);
-const ALL_EKIDEN_FIELDS = EKIDEN_PREFIXES.flatMap((p) => [
-  p,
-  ...Array.from({ length: 6 }, (_, i) => `${p}${i + 2}`)
-]);
 
 let rows = [];
 let originals = new Map();
@@ -336,6 +332,11 @@ function getCaseInsensitive(obj, key) {
   if (key in obj) return obj[key];
   const found = Object.keys(obj).find((k) => k.toLowerCase() === key.toLowerCase());
   return found ? obj[found] : "";
+}
+
+function setCaseInsensitive(obj, key, value) {
+  const found = Object.keys(obj).find((k) => k.toLowerCase() === key.toLowerCase());
+  obj[found || key] = value;
 }
 
 function getBib(row) {
@@ -353,256 +354,253 @@ function formatValue(val, isPii, maskPii) {
   if (!s) return `<span class="val-empty">—</span>`;
   if (isPii && maskPii) {
     if (s.length <= 4) return "••••";
-    return `${"•".repeat(Math.min(8, s.length - 4))}${escapeHtml(s.slice(-4))}`;
+    return `${"•".repeat(Math.min(8, s.length - 4))}${s.slice(-4)}`;
   }
-  return escapeHtml(s);
-}
-
-function escapeHtml(str) {
-  return str.replace(/[&<>"']/g, (c) => ({
+  return s.replace(/[&<>"']/g, (m) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[c]));
+  }[m]));
 }
 
-function swapEkidenSlots(row, slotA, slotB) {
-  if (slotA === slotB) return;
-  for (const prefix of EKIDEN_PREFIXES) {
-    const kA = slotField(prefix, slotA);
-    const kB = slotField(prefix, slotB);
-    if (kA === "bib" || kB === "bib") continue;
-    const vA = getCaseInsensitive(row, kA);
-    const vB = getCaseInsensitive(row, kB);
-    row[kA] = vB;
-    row[kB] = vA;
-  }
-}
-
-function populateSelect() {
-  const q = document.getElementById("bibSearch").value.trim().toLowerCase();
-  const sel = document.getElementById("bibSelect");
-  const current = sel.value;
-
-  const filtered = rows.filter((r) => {
-    const bib = getBib(r).toLowerCase();
-    const name = String(getCaseInsensitive(r, "fullname") ?? "").toLowerCase();
-    return !q || bib.includes(q) || name.includes(q);
-  });
-
-  sel.innerHTML = filtered.map((r) => {
-    const bib = getBib(r);
-    const name = getCaseInsensitive(r, "fullname");
-    const mark = dirtyBibs.has(bib) ? " *" : "";
-    return `<option value="${escapeHtml(bib)}">${escapeHtml(bib)} — ${escapeHtml(String(name || "(no name)"))}${mark}</option>`;
-  }).join("");
-
-  if (current && [...sel.options].some((o) => o.value === current)) {
-    sel.value = current;
-  }
-  renderAll();
-}
-
-function renderSlotStrip(row, slotA, slotB) {
-  const strip = document.getElementById("slotStrip");
-  if (!row) { strip.innerHTML = ""; return; }
-  let html = "";
-  for (let s = 1; s <= 7; s++) {
-    const name = getCaseInsensitive(row, slotField("fullname", s)) || "(empty)";
-    const bVal = getCaseInsensitive(row, slotField("bib", s)) || "—";
-    const cls = s === slotA ? "is-a" : (s === slotB ? "is-b" : "");
-    const badges = [];
-    if (s === slotA) badges.push(`<span class="tag tag-a">A</span>`);
-    if (s === slotB) badges.push(`<span class="tag tag-b">B</span>`);
-    html += `
-      <div class="slot-pill ${cls}" data-slot="${s}" title="Click to set Slot A / B">
-        <div class="slot-num"><span>Slot ${s}</span><span>${badges.join(" ")}</span></div>
-        <div class="slot-name">${escapeHtml(String(name))}</div>
-        <div class="slot-bib">Bib: ${escapeHtml(String(bVal))}${s === 1 ? " (locked)" : ""}</div>
-      </div>
-    `;
-  }
-  strip.innerHTML = html;
-  strip.querySelectorAll(".slot-pill").forEach((el) => {
-    el.addEventListener("click", () => {
-      const s = Number(el.dataset.slot);
-      const aEl = document.getElementById("slotA");
-      const bEl = document.getElementById("slotB");
-      if (s === Number(aEl.value) || s === Number(bEl.value)) return;
-      aEl.value = bEl.value;
-      bEl.value = String(s);
-      renderAll();
-    });
-  });
-}
-
-function buildUpdates() {
+function buildPayload() {
   const updates = [];
   for (const bib of dirtyBibs) {
-    const row = rows.find((r) => getBib(r) === bib);
+    const current = rows.find((r) => getBib(r) === bib);
     const orig = originals.get(bib);
-    if (!row || !orig) continue;
+    if (!current || !orig) continue;
 
-    const patch = { bib: isNaN(Number(bib)) ? bib : Number(bib) };
-    let anyChange = false;
-
-    for (const f of ALL_EKIDEN_FIELDS) {
-      if (f === "bib") continue;
-      const beforeVal = getCaseInsensitive(orig, f);
-      const afterVal = getCaseInsensitive(row, f);
-      if (String(beforeVal ?? "") !== String(afterVal ?? "")) {
-        patch[f] = afterVal;
-        anyChange = true;
+    const changedFields = {};
+    for (let slot = 1; slot <= 7; slot++) {
+      for (const f of FLAT_FIELDS) {
+        if (f.lockSlot1 && slot === 1) continue;
+        const key = slotField(f.prefix, slot);
+        const nowVal = String(getCaseInsensitive(current, key) ?? "");
+        const oldVal = String(getCaseInsensitive(orig, key) ?? "");
+        if (nowVal !== oldVal) {
+          changedFields[key] = nowVal;
+        }
       }
     }
-    if (anyChange) updates.push(patch);
+
+    if (Object.keys(changedFields).length > 0) {
+      updates.push({ bib, fields: changedFields });
+    }
   }
   return updates;
 }
 
-function renderAll() {
+function updateDirtyUi() {
+  const payload = buildPayload();
+  document.getElementById("dirtyCount").textContent = `${payload.length} modified rows`;
+  document.getElementById("payloadPreview").textContent = JSON.stringify(payload, null, 2);
+}
+
+function renderBibSelect() {
+  const q = document.getElementById("bibSearch").value.trim().toLowerCase();
+  const select = document.getElementById("bibSelect");
+  const prev = select.value;
+
+  const filtered = rows.filter((r) => {
+    if (!q) return true;
+    const bib = getBib(r).toLowerCase();
+    const name = String(getCaseInsensitive(r, "fullname") ?? "").toLowerCase();
+    return bib.includes(q) || name.includes(q);
+  });
+
+  select.innerHTML = filtered.map((r) => {
+    const bib = getBib(r);
+    const name = getCaseInsensitive(r, "fullname") || "(No name)";
+    const mark = dirtyBibs.has(bib) ? " *" : "";
+    return `<option value="${bib}">${bib} — ${name}${mark}</option>`;
+  }).join("");
+
+  if (prev && filtered.some((r) => getBib(r) === prev)) {
+    select.value = prev;
+  }
+}
+
+function renderSlotStrip(row, slotA, slotB) {
+  const strip = document.getElementById("slotStrip");
+  const bib = getBib(row);
+  strip.innerHTML = Array.from({ length: 7 }, (_, i) => {
+    const slot = i + 1;
+    const name = getCaseInsensitive(row, slotField("fullname", slot)) || "—";
+    const slotBib = slot === 1 ? bib : (getCaseInsensitive(row, slotField("bib", slot)) || bib);
+    const isA = slot === slotA;
+    const isB = slot === slotB;
+    const cls = isA ? "is-a" : isB ? "is-b" : "";
+    const tag = slot === 1
+      ? `<span class="tag tag-lock">LOCK</span>`
+      : isA ? `<span class="tag tag-a">A</span>`
+      : isB ? `<span class="tag tag-b">B</span>` : "";
+    return `
+      <div class="slot-pill ${cls}" data-slot="${slot}">
+        <div class="slot-num"><span>Slot ${slot}</span>${tag}</div>
+        <div class="slot-name">${name}</div>
+        <div class="slot-bib">Bib ${slotBib}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderComparison() {
   const bib = document.getElementById("bibSelect").value;
   const row = rows.find((r) => getBib(r) === bib);
   const orig = originals.get(bib);
+  const tbody = document.getElementById("compareBody");
+  if (!row) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px;">No row selected.</td></tr>`;
+    return;
+  }
+
   const slotA = Number(document.getElementById("slotA").value);
   const slotB = Number(document.getElementById("slotB").value);
   const changedOnly = document.getElementById("changedOnly").checked;
   const hideEmpty = document.getElementById("hideEmpty").checked;
   const maskPii = document.getElementById("maskPii").checked;
 
-  document.getElementById("headA").innerHTML = `Slot ${slotA}${slotA === 1 ? " <span class='tag tag-lock'>bib locked</span>" : ""}`;
-  document.getElementById("headB").innerHTML = `Slot ${slotB}${slotB === 1 ? " <span class='tag tag-lock'>bib locked</span>" : ""}`;
-
+  document.getElementById("headA").textContent = `Slot ${slotA}${slotA === 1 ? " (locked)" : ""}`;
+  document.getElementById("headB").textContent = `Slot ${slotB}${slotB === 1 ? " (locked)" : ""}`;
   renderSlotStrip(row, slotA, slotB);
 
-  const tbody = document.getElementById("compareBody");
-  if (!row || !orig) {
-    tbody.innerHTML = `<tr><td colspan="4" style="color:#8da0b8; padding:18px; text-align:center;">Click <strong>Load Data</strong> to inspect all 21 fields side-by-side.</td></tr>`;
-  } else {
-    let html = "";
-    for (const group of FIELD_GROUPS) {
-      let groupRows = "";
-      for (const f of group.fields) {
-        const kA = slotField(f.prefix, slotA);
-        const kB = slotField(f.prefix, slotB);
-        const vA = getCaseInsensitive(row, kA);
-        const vB = getCaseInsensitive(row, kB);
-        const origA = getCaseInsensitive(orig, kA);
-        const origB = getCaseInsensitive(orig, kB);
-        const changed = String(vA ?? "") !== String(origA ?? "") || String(vB ?? "") !== String(origB ?? "");
-        const bothEmpty = !String(vA ?? "").trim() && !String(vB ?? "").trim();
+  let html = "";
+  for (const group of FIELD_GROUPS) {
+    let groupRows = "";
+    for (const f of group.fields) {
+      const keyA = slotField(f.prefix, slotA);
+      const keyB = slotField(f.prefix, slotB);
+      const valA = String(getCaseInsensitive(row, keyA) ?? "");
+      const valB = String(getCaseInsensitive(row, keyB) ?? "");
+      const origA = orig ? String(getCaseInsensitive(orig, keyA) ?? "") : valA;
+      const origB = orig ? String(getCaseInsensitive(orig, keyB) ?? "") : valB;
+      const isChanged = valA !== origA || valB !== origB;
 
-        if (changedOnly && !changed) continue;
-        if (hideEmpty && bothEmpty) continue;
+      if (hideEmpty && !valA.trim() && !valB.trim()) continue;
+      if (changedOnly && !isChanged) continue;
 
-        const isLocked = f.lockSlot1 && (slotA === 1 || slotB === 1);
-        groupRows += `
-          <tr class="field-row ${changed ? "changed" : ""}">
-            <td>
-              <span class="field-label">${f.label}</span>
-              ${isLocked ? `<span class="tag tag-lock">locked on slot 1</span>` : ""}
-              ${changed ? `<span class="tag tag-changed">swapped</span>` : ""}
-              <span class="field-key">${kA} ⇄ ${kB}</span>
-            </td>
-            <td>${formatValue(vA, f.pii, maskPii)}</td>
-            <td class="arrow-cell">${isLocked ? "🔒" : "⇄"}</td>
-            <td>${formatValue(vB, f.pii, maskPii)}</td>
-          </tr>
-        `;
-      }
-      if (groupRows) {
-        html += `<tr class="group-row"><td colspan="4">${group.title}</td></tr>${groupRows}`;
-      }
+      const locked = (f.lockSlot1 && (slotA === 1 || slotB === 1));
+      groupRows += `
+        <tr class="field-row ${isChanged ? "changed" : ""}">
+          <td>
+            <span class="field-label">${f.label} ${locked ? '<span class="tag tag-lock">LOCK</span>' : ""}</span>
+            <span class="field-key">${keyA} ⇄ ${keyB}</span>
+          </td>
+          <td>${formatValue(valA, f.pii, maskPii)}</td>
+          <td class="arrow-cell">${locked ? "—" : "⇄"}</td>
+          <td>${formatValue(valB, f.pii, maskPii)}</td>
+        </tr>
+      `;
     }
-    tbody.innerHTML = html || `<tr><td colspan="4" style="color:#8da0b8; padding:18px; text-align:center;">No fields match the current filters.</td></tr>`;
+    if (groupRows) {
+      html += `<tr class="group-row"><td colspan="4">${group.title}</td></tr>${groupRows}`;
+    }
   }
 
-  const updates = buildUpdates();
-  document.getElementById("dirtyCount").textContent = `${updates.length} modified row${updates.length === 1 ? "" : "s"}`;
-  document.getElementById("payloadPreview").textContent = JSON.stringify(updates, null, 2);
+  tbody.innerHTML = html || `<tr><td colspan="4" style="text-align:center; padding:16px; color:#93a4bc;">No matching fields for current filters.</td></tr>`;
+  updateDirtyUi();
 }
 
-document.getElementById("loadBtn").addEventListener("click", async () => {
-  setStatus("Loading participants...");
+async function loadData() {
+  setStatus("Loading data from RACE RESULT...");
   try {
-    const res = await fetch(READ_URL);
+    const res = await fetch(READ_URL, { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    rows = Array.isArray(data) ? data : (data.data || []);
+    rows = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : Object.values(data));
     originals = new Map(rows.map((r) => [getBib(r), structuredClone(r)]));
     dirtyBibs.clear();
-    populateSelect();
-    setStatus(`Loaded ${rows.length} participant(s).`, "ok");
+    renderBibSelect();
+    renderComparison();
+    setStatus(`Loaded ${rows.length} rows.`, "ok");
   } catch (err) {
     setStatus(`Load failed: ${err.message}`, "err");
   }
-});
+}
 
-["bibSearch"].forEach((id) => document.getElementById(id).addEventListener("input", populateSelect));
-["bibSelect", "slotA", "slotB", "changedOnly", "hideEmpty", "maskPii"].forEach((id) =>
-  document.getElementById(id).addEventListener("change", renderAll)
-);
-
-document.getElementById("swapBtn").addEventListener("click", () => {
+function swapSlots() {
   const bib = document.getElementById("bibSelect").value;
   const row = rows.find((r) => getBib(r) === bib);
   if (!row) return;
-  const a = Number(document.getElementById("slotA").value);
-  const b = Number(document.getElementById("slotB").value);
-  if (a === b) {
-    setStatus("Pick two different slots to swap.", "err");
+
+  const slotA = Number(document.getElementById("slotA").value);
+  const slotB = Number(document.getElementById("slotB").value);
+  if (slotA === slotB) {
+    setStatus("Slot A and Slot B are identical.", "err");
     return;
   }
-  swapEkidenSlots(row, a, b);
-  dirtyBibs.add(bib);
-  populateSelect();
-  setStatus(`Swapped Slot ${a} ↔ Slot ${b} for bib ${bib} in memory. Click Push to save.`, "ok");
-});
 
-document.getElementById("resetRowBtn").addEventListener("click", () => {
+  for (const f of FLAT_FIELDS) {
+    if (f.lockSlot1 && (slotA === 1 || slotB === 1)) continue;
+    const keyA = slotField(f.prefix, slotA);
+    const keyB = slotField(f.prefix, slotB);
+    const valA = getCaseInsensitive(row, keyA);
+    const valB = getCaseInsensitive(row, keyB);
+    setCaseInsensitive(row, keyA, valB);
+    setCaseInsensitive(row, keyB, valA);
+  }
+
+  dirtyBibs.add(bib);
+  renderBibSelect();
+  renderComparison();
+  setStatus(`Swapped all unlocked fields between Slot ${slotA} and Slot ${slotB} for Bib ${bib}.`, "ok");
+}
+
+function resetRow() {
   const bib = document.getElementById("bibSelect").value;
   const orig = originals.get(bib);
   if (!orig) return;
   const idx = rows.findIndex((r) => getBib(r) === bib);
-  if (idx !== -1) rows[idx] = structuredClone(orig);
-  dirtyBibs.delete(bib);
-  populateSelect();
-  setStatus(`Reset bib ${bib} to original values.`);
-});
+  if (idx !== -1) {
+    rows[idx] = structuredClone(orig);
+    dirtyBibs.delete(bib);
+    renderBibSelect();
+    renderComparison();
+    setStatus(`Reset Bib ${bib} to original values.`);
+  }
+}
 
-document.getElementById("pushBtn").addEventListener("click", async () => {
-  const workerUrl = document.getElementById("workerUrl").value.trim();
-  const token = document.getElementById("token").value.trim();
-  const updates = buildUpdates();
-
-  if (!workerUrl || !token || updates.length === 0) {
-    setStatus("Enter Worker URL, SWAP_TOKEN, and swap at least one bib first.", "err");
+async function pushModifiedRows() {
+  const workerUrl = (document.getElementById("saveUrl").value || DEFAULT_WORKER_URL).trim();
+  const payload = buildPayload();
+  if (!payload.length) {
+    setStatus("No modified rows to push.", "err");
     return;
   }
 
-  setStatus(`Pushing ${updates.length} record(s)...`);
+  setStatus(`Pushing ${payload.length} modified row(s)...`);
   try {
     const res = await fetch(workerUrl, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`
-      },
-      body: JSON.stringify({ updates })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventId: "441705", updates: payload })
     });
     const text = await res.text();
-    if (res.ok) {
-      for (const u of updates) {
-        const bib = String(u.bib);
-        const row = rows.find((r) => getBib(r) === bib);
-        if (row) originals.set(bib, structuredClone(row));
-        dirtyBibs.delete(bib);
-      }
-      populateSelect();
-      setStatus(`Saved! HTTP ${res.status}: ${text}`, "ok");
-    } else {
-      setStatus(`Push error — HTTP ${res.status}: ${text}`, "err");
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${text}`);
+
+    for (const item of payload) {
+      const current = rows.find((r) => getBib(r) === item.bib);
+      if (current) originals.set(item.bib, structuredClone(current));
+      dirtyBibs.delete(item.bib);
     }
+    renderBibSelect();
+    renderComparison();
+    setStatus(`Pushed ${payload.length} row(s) successfully.`, "ok");
   } catch (err) {
     setStatus(`Push failed: ${err.message}`, "err");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const saveInput = document.getElementById("saveUrl");
+  if (saveInput && saveInput.value.includes("localhost")) {
+    saveInput.value = DEFAULT_WORKER_URL;
+  }
+  document.getElementById("loadBtn").addEventListener("click", loadData);
+  document.getElementById("swapBtn").addEventListener("click", swapSlots);
+  document.getElementById("resetRowBtn").addEventListener("click", resetRow);
+  document.getElementById("pushBtn").addEventListener("click", pushModifiedRows);
+  document.getElementById("bibSearch").addEventListener("input", renderBibSelect);
+  for (const id of ["bibSelect", "slotA", "slotB", "changedOnly", "hideEmpty", "maskPii"]) {
+    document.getElementById(id).addEventListener("change", renderComparison);
   }
 });
 </script>
