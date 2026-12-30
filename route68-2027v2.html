@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RACE RESULT 441705 — Ekiden 21-Field Slot Swap</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #0e1420;
+      --border: #243044;
+      --text: #e6edf7;
+      --muted: #93a4bc;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --accent-a: #132542;
+      --accent-a-border: #2b599e;
+      --accent-b: #241942;
+      --accent-b-border: #6d4ec4;
+      --changed-bg: #2d240b;
+      --changed-border: #eab308;
+      --danger-bg: #2d1218;
+      --danger-text: #fda4af;
+      --ok-bg: #0d2920;
+      --ok-text: #6ee7b7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 20px 16px 48px;
+      line-height: 1.4;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+    h2 { margin: 0 0 4px; font-size: 22px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 0 0 12px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .row + .row { margin-top: 10px; }
+    input[type="text"], input[type="url"], input[type="password"], select {
+      padding: 8px 10px;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    button {
+      padding: 8px 14px;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #1a2334;
+      color: var(--text);
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button:hover { background: #243047; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    button.primary:hover { background: var(--primary-hover); }
+    button.swap-btn {
+      background: #e2e8f0;
+      color: #0b0f17;
+      border-color: #e2e8f0;
+      padding: 9px 18px;
+    }
+    button.swap-btn:hover { background: #cbd5e1; }
+
+    /* Slot summary strip */
+    .slot-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .slot-pill {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--surface-2);
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .slot-pill:hover { border-color: #4b6284; }
+    .slot-pill.is-a { background: var(--accent-a); border-color: var(--accent-a-border); }
+    .slot-pill.is-b { background: var(--accent-b); border-color: var(--accent-b-border); }
+    .slot-pill .slot-num { font-weight: 700; display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+    .slot-pill .slot-name { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .slot-pill .slot-bib { color: var(--muted); font-size: 11px; }
+    .tag {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .tag-a { background: #2563eb; color: #fff; }
+    .tag-b { background: #7c3aed; color: #fff; }
+    .tag-lock { background: #243044; color: #cbd5e1; }
+    .tag-changed { background: #b45309; color: #fef3c7; }
+
+    /* Comparison table */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: middle; }
+    th {
+      background: #172033;
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    th.col-a { background: var(--accent-a); border-bottom: 2px solid var(--accent-a-border); }
+    th.col-b { background: var(--accent-b); border-bottom: 2px solid var(--accent-b-border); }
+    tr.group-row td {
+      background: #161f30;
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #9fb2cc;
+      padding: 7px 10px;
+    }
+    tr.field-row.changed td { background: var(--changed-bg); }
+    .field-label { font-weight: 600; color: var(--text); }
+    .field-key { display: block; font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, monospace; }
+    .arrow-cell { text-align: center; color: var(--muted); width: 42px; font-weight: 700; }
+    .val-empty { color: #5b6d87; font-style: italic; }
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+    }
+    .status-msg { font-size: 13px; padding: 4px 10px; border-radius: 6px; background: #1a2334; color: #cbd5e1; }
+    .status-msg.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .status-msg.err { background: var(--danger-bg); color: var(--danger-text); }
+    details summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--muted); }
+    pre {
+      background: #070a10;
+      color: #dbe6f5;
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 8px;
+      overflow: auto;
+      font-size: 12px;
+      max-height: 280px;
+      margin: 10px 0 0;
+    }
+    .badge { display: inline-block; padding: 2px 7px; font-size: 11px; border-radius: 999px; background: #1d325e; color: #bfdbfe; font-weight: 600; }
+    .checkbox-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; user-select: none; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h2>Event 441705 — Ekiden 21-Field Slot Swap</h2>
+  <div class="sub">Compare two runner slots side-by-side across all 21 fields grouped by category. Primary row key <code>bib</code> (slot 1) is always protected from swapping.</div>
+
+  <!-- 1. Connection -->
+  <div class="card">
+    <div class="card-title">1. Connection</div>
+    <div class="row">
+      <input id="workerUrl" type="url" value="https://route68-2027.fayng86.workers.dev" placeholder="https://route68-2027.fayng86.workers.dev" style="flex: 2; min-width: 280px;" />
+      <input id="token" type="password" placeholder="Worker SWAP_TOKEN (optional)" style="flex: 1; min-width: 190px;" />
+      <button id="loadBtn" type="button" class="primary">Load Data</button>
+    </div>
+  </div>
+
+  <!-- 2. Team & Slot Selector -->
+  <div class="card">
+    <div class="card-title">2. Select Team &amp; Slots to Swap</div>
+    <div class="row">
+      <input id="bibSearch" type="text" placeholder="Filter by Bib or Name..." style="min-width: 200px;" />
+      <select id="bibSelect" style="flex: 1; min-width: 240px;"></select>
+      <label>Slot A:
+        <select id="slotA">
+          <option value="1">Slot 1 (base)</option>
+          <option value="2" selected>Slot 2</option>
+          <option value="3">Slot 3</option>
+          <option value="4">Slot 4</option>
+          <option value="5">Slot 5</option>
+          <option value="6">Slot 6</option>
+          <option value="7">Slot 7</option>
+        </select>
+      </label>
+      <label>Slot B:
+        <select id="slotB">
+          <option value="1">Slot 1 (base)</option>
+          <option value="2">Slot 2</option>
+          <option value="3">Slot 3</option>
+          <option value="4">Slot 4</option>
+          <option value="5" selected>Slot 5</option>
+          <option value="6">Slot 6</option>
+          <option value="7">Slot 7</option>
+        </select>
+      </label>
+      <button id="swapBtn" type="button" class="swap-btn">⇄ Swap Slot A &amp; Slot B</button>
+      <button id="resetRowBtn" type="button">Reset Bib</button>
+    </div>
+
+    <div id="slotStrip" class="slot-strip"></div>
+  </div>
+
+  <!-- 3. Side-by-side 21-field comparison -->
+  <div class="card">
+    <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+      <div class="card-title" style="margin: 0;">3. Side-by-Side Comparison (21 Fields)</div>
+      <div class="row">
+        <label class="checkbox-label"><input id="changedOnly" type="checkbox" /> Show changed fields only</label>
+        <label class="checkbox-label"><input id="hideEmpty" type="checkbox" /> Hide rows empty in both slots</label>
+        <label class="checkbox-label"><input id="maskPii" type="checkbox" checked /> Mask IC / Phone</label>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 240px;">Field</th>
+            <th class="col-a" id="headA">Slot A</th>
+            <th class="arrow-cell">⇄</th>
+            <th class="col-b" id="headB">Slot B</th>
+          </tr>
+        </thead>
+        <tbody id="compareBody">
+          <tr><td colspan="4" style="color:#8da0b8; padding: 18px; text-align:center;">Click <strong>Load Data</strong> to inspect all 21 fields side-by-side.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="status-bar">
+      <div class="row">
+        <button id="pushBtn" class="primary" type="button">Push Modified Rows to Worker</button>
+        <span id="dirtyCount" class="badge">0 modified rows</span>
+      </div>
+      <span id="status" class="status-msg">Ready.</span>
+    </div>
+  </div>
+
+  <!-- 4. Outbound JSON -->
+  <div class="card">
+    <details>
+      <summary>4. Inspect Outbound JSON Payload (modified fields only)</summary>
+      <pre id="payloadPreview">[]</pre>
+    </details>
+  </div>
+</div>
+
+<script>
+const FIELD_GROUPS = [
+  {
+    title: "Identity & Bib",
+    fields: [
+      { prefix: "bib", label: "Bib", lockSlot1: true },
+      { prefix: "fullname", label: "Full Name" },
+      { prefix: "firstname", label: "First Name" },
+      { prefix: "lastname", label: "Last Name" },
+      { prefix: "gender", label: "Gender" },
+      { prefix: "dateofbirth", label: "Date of Birth" },
+      { prefix: "nationality", label: "Nationality" },
+      { prefix: "icnopassportno", label: "IC / Passport No", pii: true }
+    ]
+  },
+  {
+    title: "Registration & Apparel",
+    fields: [
+      { prefix: "registrationid", label: "Registration ID" },
+      { prefix: "registrationdate", label: "Registration Date" },
+      { prefix: "eventt", label: "Event Tee" },
+      { prefix: "finishert", label: "Finisher Tee" }
+    ]
+  },
+  {
+    title: "Contact & Address",
+    fields: [
+      { prefix: "cellphone", label: "Cell Phone", pii: true },
+      { prefix: "email", label: "Email" },
+      { prefix: "street", label: "Street" },
+      { prefix: "zip", label: "ZIP / Postcode" },
+      { prefix: "city", label: "City" },
+      { prefix: "country", label: "Country" }
+    ]
+  },
+  {
+    title: "Medical & Emergency",
+    fields: [
+      { prefix: "medicalcondition", label: "Medical Condition" },
+      { prefix: "emergencycontact", label: "Emergency Contact" },
+      { prefix: "emergencycontactno", label: "Emergency Contact No", pii: true }
+    ]
+  }
+];
+
+const FLAT_FIELDS = FIELD_GROUPS.flatMap((g) => g.fields);
+const EKIDEN_PREFIXES = FLAT_FIELDS.map((f) => f.prefix);
+const slotField = (prefix, slot) => (slot === 1 ? prefix : `${prefix}${slot}`);
+const ALL_EKIDEN_FIELDS = EKIDEN_PREFIXES.flatMap((p) => [
+  p,
+  ...Array.from({ length: 6 }, (_, i) => `${p}${i + 2}`)
+]);
+
+let rows = [];
+let originals = new Map();
+let dirtyBibs = new Set();
+
+function getWorkerBase() {
+  return document.getElementById("workerUrl").value.trim().replace(/\/+$/, "");
+}
+
+function getCaseInsensitive(obj, key) {
+  if (!obj) return "";
+  if (key in obj) return obj[key];
+  const found = Object.keys(obj).find((k) => k.toLowerCase() === key.toLowerCase());
+  return found ? obj[found] : "";
+}
+
+function getBib(row) {
+  return String(getCaseInsensitive(row, "bib") ?? "").trim();
+}
+
+function setStatus(msg, kind = "") {
+  const el = document.getElementById("status");
+  el.textContent = msg;
+  el.className = `status-msg${kind ? " " + kind : ""}`;
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function formatValue(val, isPii, maskPii) {
+  const s = String(val ?? "").trim();
+  if (!s) return `<span class="val-empty">—</span>`;
+  if (isPii && maskPii) {
+    if (s.length <= 4) return "••••";
+    return `${"•".repeat(Math.min(8, s.length - 4))}${escapeHtml(s.slice(-4))}`;
+  }
+  return escapeHtml(s);
+}
+
+function normalizeRows(data) {
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.data)) {
+    if (Array.isArray(data.list?.Fields)) {
+      const cols = data.list.Fields.map((f) => f.Expression || f.Label);
+      return data.data.map((arr) => {
+        const obj = {};
+        cols.forEach((col, i) => { obj[col] = arr[i]; });
+        return obj;
+      });
+    }
+    return data.data;
+  }
+  if (data && typeof data === "object") return [data];
+  return [];
+}
+
+function swapEkidenSlots(row, slotA, slotB) {
+  if (slotA === slotB) return;
+  for (const prefix of EKIDEN_PREFIXES) {
+    const kA = slotField(prefix, slotA);
+    const kB = slotField(prefix, slotB);
+    if (kA === "bib" || kB === "bib") continue;
+    const vA = getCaseInsensitive(row, kA);
+    const vB = getCaseInsensitive(row, kB);
+    row[kA] = vB;
+    row[kB] = vA;
+  }
+}
+
+function populateSelect() {
+  const q = document.getElementById("bibSearch").value.trim().toLowerCase();
+  const sel = document.getElementById("bibSelect");
+  const current = sel.value;
+
+  const filtered = rows.filter((r) => {
+    const bib = getBib(r).toLowerCase();
+    const name = String(getCaseInsensitive(r, "fullname") ?? "").toLowerCase();
+    return !q || bib.includes(q) || name.includes(q);
+  });
+
+  sel.innerHTML = filtered.map((r) => {
+    const bib = getBib(r);
+    const name = getCaseInsensitive(r, "fullname");
+    const mark = dirtyBibs.has(bib) ? " *" : "";
+    return `<option value="${escapeHtml(bib)}">${escapeHtml(bib)} — ${escapeHtml(String(name || "(no name)"))}${mark}</option>`;
+  }).join("");
+
+  if (current && [...sel.options].some((o) => o.value === current)) {
+    sel.value = current;
+  }
+  renderAll();
+}
+
+function renderSlotStrip(row, slotA, slotB) {
+  const strip = document.getElementById("slotStrip");
+  if (!row) { strip.innerHTML = ""; return; }
+  let html = "";
+  for (let s = 1; s <= 7; s++) {
+    const name = getCaseInsensitive(row, slotField("fullname", s)) || "(empty)";
+    const bVal = getCaseInsensitive(row, slotField("bib", s)) || "—";
+    const cls = s === slotA ? "is-a" : (s === slotB ? "is-b" : "");
+    const badges = [];
+    if (s === slotA) badges.push(`<span class="tag tag-a">A</span>`);
+    if (s === slotB) badges.push(`<span class="tag tag-b">B</span>`);
+    html += `
+      <div class="slot-pill ${cls}" data-slot="${s}" title="Click to set Slot A / B">
+        <div class="slot-num"><span>Slot ${s}</span><span>${badges.join(" ")}</span></div>
+        <div class="slot-name">${escapeHtml(String(name))}</div>
+        <div class="slot-bib">Bib: ${escapeHtml(String(bVal))}${s === 1 ? " (locked)" : ""}</div>
+      </div>
+    `;
+  }
+  strip.innerHTML = html;
+  strip.querySelectorAll(".slot-pill").forEach((el) => {
+    el.addEventListener("click", () => {
+      const s = Number(el.dataset.slot);
+      const aEl = document.getElementById("slotA");
+      const bEl = document.getElementById("slotB");
+      if (s === Number(aEl.value) || s === Number(bEl.value)) return;
+      aEl.value = bEl.value;
+      bEl.value = String(s);
+      renderAll();
+    });
+  });
+}
+
+function buildUpdates() {
+  const updates = [];
+  for (const bib of dirtyBibs) {
+    const row = rows.find((r) => getBib(r) === bib);
+    const orig = originals.get(bib);
+    if (!row || !orig) continue;
+
+    const patch = { bib: isNaN(Number(bib)) ? bib : Number(bib) };
+    let anyChange = false;
+
+    for (const f of ALL_EKIDEN_FIELDS) {
+      if (f === "bib") continue;
+      const beforeVal = getCaseInsensitive(orig, f);
+      const afterVal = getCaseInsensitive(row, f);
+      if (String(beforeVal ?? "") !== String(afterVal ?? "")) {
+        patch[f] = afterVal;
+        anyChange = true;
+      }
+    }
+    if (anyChange) updates.push(patch);
+  }
+  return updates;
+}
+
+function renderAll() {
+  const bib = document.getElementById("bibSelect").value;
+  const row = rows.find((r) => getBib(r) === bib);
+  const orig = originals.get(bib);
+  const slotA = Number(document.getElementById("slotA").value);
+  const slotB = Number(document.getElementById("slotB").value);
+  const changedOnly = document.getElementById("changedOnly").checked;
+  const hideEmpty = document.getElementById("hideEmpty").checked;
+  const maskPii = document.getElementById("maskPii").checked;
+
+  document.getElementById("headA").innerHTML = `Slot ${slotA}${slotA === 1 ? " <span class='tag tag-lock'>bib locked</span>" : ""}`;
+  document.getElementById("headB").innerHTML = `Slot ${slotB}${slotB === 1 ? " <span class='tag tag-lock'>bib locked</span>" : ""}`;
+
+  renderSlotStrip(row, slotA, slotB);
+
+  const tbody = document.getElementById("compareBody");
+  if (!row || !orig) {
+    tbody.innerHTML = `<tr><td colspan="4" style="color:#8da0b8; padding:18px; text-align:center;">Click <strong>Load Data</strong> to inspect all 21 fields side-by-side.</td></tr>`;
+  } else {
+    let html = "";
+    for (const group of FIELD_GROUPS) {
+      let groupRows = "";
+      for (const f of group.fields) {
+        const kA = slotField(f.prefix, slotA);
+        const kB = slotField(f.prefix, slotB);
+        const vA = getCaseInsensitive(row, kA);
+        const vB = getCaseInsensitive(row, kB);
+        const origA = getCaseInsensitive(orig, kA);
+        const origB = getCaseInsensitive(orig, kB);
+        const changed = String(vA ?? "") !== String(origA ?? "") || String(vB ?? "") !== String(origB ?? "");
+        const bothEmpty = !String(vA ?? "").trim() && !String(vB ?? "").trim();
+
+        if (changedOnly && !changed) continue;
+        if (hideEmpty && bothEmpty) continue;
+
+        const isLocked = f.lockSlot1 && (slotA === 1 || slotB === 1);
+        groupRows += `
+          <tr class="field-row ${changed ? "changed" : ""}">
+            <td>
+              <span class="field-label">${f.label}</span>
+              ${isLocked ? `<span class="tag tag-lock">locked on slot 1</span>` : ""}
+              ${changed ? `<span class="tag tag-changed">swapped</span>` : ""}
+              <span class="field-key">${kA} ⇄ ${kB}</span>
+            </td>
+            <td>${formatValue(vA, f.pii, maskPii)}</td>
+            <td class="arrow-cell">${isLocked ? "🔒" : "⇄"}</td>
+            <td>${formatValue(vB, f.pii, maskPii)}</td>
+          </tr>
+        `;
+      }
+      if (groupRows) {
+        html += `<tr class="group-row"><td colspan="4">${group.title}</td></tr>${groupRows}`;
+      }
+    }
+    tbody.innerHTML = html || `<tr><td colspan="4" style="color:#8da0b8; padding:18px; text-align:center;">No fields match the current filters.</td></tr>`;
+  }
+
+  const updates = buildUpdates();
+  document.getElementById("dirtyCount").textContent = `${updates.length} modified row${updates.length === 1 ? "" : "s"}`;
+  document.getElementById("payloadPreview").textContent = JSON.stringify(updates, null, 2);
+}
+
+document.getElementById("loadBtn").addEventListener("click", async () => {
+  const baseUrl = getWorkerBase();
+  if (!baseUrl) {
+    setStatus("Enter your Cloudflare Worker URL first.", "err");
+    return;
+  }
+  setStatus("Loading participants via Worker...");
+  try {
+    const res = await fetch(`${baseUrl}/api/data`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    rows = normalizeRows(data);
+    originals = new Map(rows.map((r) => [getBib(r), structuredClone(r)]));
+    dirtyBibs.clear();
+    populateSelect();
+    setStatus(`Loaded ${rows.length} participant(s).`, "ok");
+  } catch (err) {
+    setStatus(`Load failed: ${err.message}`, "err");
+  }
+});
+
+document.getElementById("bibSearch").addEventListener("input", populateSelect);
+["bibSelect", "slotA", "slotB", "changedOnly", "hideEmpty", "maskPii"].forEach((id) =>
+  document.getElementById(id).addEventListener("change", renderAll)
+);
+
+document.getElementById("swapBtn").addEventListener("click", () => {
+  const bib = document.getElementById("bibSelect").value;
+  const row = rows.find((r) => getBib(r) === bib);
+  if (!row) return;
+  const a = Number(document.getElementById("slotA").value);
+  const b = Number(document.getElementById("slotB").value);
+  if (a === b) {
+    setStatus("Pick two different slots to swap.", "err");
+    return;
+  }
+  swapEkidenSlots(row, a, b);
+  dirtyBibs.add(bib);
+  populateSelect();
+  setStatus(`Swapped Slot ${a} ↔ Slot ${b} for bib ${bib} in memory. Click Push to save.`, "ok");
+});
+
+document.getElementById("resetRowBtn").addEventListener("click", () => {
+  const bib = document.getElementById("bibSelect").value;
+  const orig = originals.get(bib);
+  if (!orig) return;
+  const idx = rows.findIndex((r) => getBib(r) === bib);
+  if (idx !== -1) rows[idx] = structuredClone(orig);
+  dirtyBibs.delete(bib);
+  populateSelect();
+  setStatus(`Reset bib ${bib} to original values.`);
+});
+
+document.getElementById("pushBtn").addEventListener("click", async () => {
+  const baseUrl = getWorkerBase();
+  const token = document.getElementById("token").value.trim();
+  const updates = buildUpdates();
+
+  if (!baseUrl || updates.length === 0) {
+    setStatus("Enter Worker URL and swap at least one bib first.", "err");
+    return;
+  }
+
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  setStatus(`Pushing ${updates.length} record(s)...`);
+  try {
+    const res = await fetch(`${baseUrl}/api/update`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(updates)
+    });
+    const text = await res.text();
+    if (res.ok) {
+      for (const u of updates) {
+        const bib = String(u.bib);
+        const row = rows.find((r) => getBib(r) === bib);
+        if (row) originals.set(bib, structuredClone(row));
+        dirtyBibs.delete(bib);
+      }
+      populateSelect();
+      setStatus(`Saved! HTTP ${res.status}: ${text}`, "ok");
+    } else {
+      setStatus(`Push error — HTTP ${res.status}: ${text}`, "err");
+    }
+  } catch (err) {
+    setStatus(`Push failed: ${err.message}`, "err");
+  }
+});
+</script>
+</body>
+</html>
