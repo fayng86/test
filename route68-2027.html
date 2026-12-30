@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RACE RESULT Field Swapper</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #0f4c81;
+      --primary-hover: #0a365c;
+      --accent: #10b981;
+      --border: #dce1e7;
+      --text: #1e293b;
+      --muted: #64748b;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+    }
+
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+
+    h1 { margin: 0 0 6px; font-size: 1.4rem; color: var(--primary); }
+    .subtitle { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      align-items: end;
+      margin-top: 16px;
+    }
+
+    label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 5px; color: var(--muted); }
+    select, input[type="text"] {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    button {
+      padding: 9px 16px;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-success { background: var(--accent); color: #fff; }
+    .btn-success:hover { background: #059669; }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      display: none;
+    }
+    .status.info { display: block; background: #e0f2fe; color: #075985; }
+    .status.success { display: block; background: #dcfce7; color: #166534; }
+    .status.error { display: block; background: #fee2e2; color: #991b1b; }
+
+    .table-wrap { overflow-x: auto; max-height: 550px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    th { background: #f1f5f9; position: sticky; top: 0; z-index: 2; }
+    tr.modified td.swapped-cell {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>RACE RESULT 21-Field Swapper</h1>
+      <p class="subtitle">Event 441705 &bull; Powered by Cloudflare Worker proxy</p>
+
+      <div class="controls">
+        <div>
+          <label for="fieldA">Field A (Source)</label>
+          <select id="fieldA"></select>
+        </div>
+        <div>
+          <label for="fieldB">Field B (Target)</label>
+          <select id="fieldB"></select>
+        </div>
+        <div>
+          <label for="searchBox">Filter Records</label>
+          <input type="text" id="searchBox" placeholder="Search bib, name, or value..." />
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-secondary" id="loadBtn">Reload Data</button>
+        <button class="btn-primary" id="swapBtn" disabled>Preview Swap (Selected Fields)</button>
+        <button class="btn-success" id="pushBtn" disabled>Push Changes to RACE RESULT</button>
+      </div>
+
+      <div id="statusBox" class="status"></div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table id="dataTable">
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Replace with your deployed Cloudflare Worker URL (no trailing slash)
+    const WORKER_BASE_URL = "https://route68-2027.fayng86.workers.dev/";
+
+    let rawRows = [];
+    let modifiedIndices = new Set();
+    let fieldKeys = [];
+
+    const fieldASelect = document.getElementById("fieldA");
+    const fieldBSelect = document.getElementById("fieldB");
+    const searchBox = document.getElementById("searchBox");
+    const loadBtn = document.getElementById("loadBtn");
+    const swapBtn = document.getElementById("swapBtn");
+    const pushBtn = document.getElementById("pushBtn");
+    const statusBox = document.getElementById("statusBox");
+    const tableHead = document.getElementById("tableHead");
+    const tableBody = document.getElementById("tableBody");
+
+    function setStatus(message, type = "info") {
+      statusBox.textContent = message;
+      statusBox.className = `status ${type}`;
+    }
+
+    // Normalize various RACE RESULT JSON formats into an array of objects
+    function normalizeData(json) {
+      if (Array.isArray(json)) return json;
+      if (json && Array.isArray(json.data)) {
+        // Handle RR array-of-arrays format if listfields are provided
+        if (Array.isArray(json.list?.Fields)) {
+          const cols = json.list.Fields.map(f => f.Expression || f.Label);
+          return json.data.map(row => {
+            const obj = {};
+            cols.forEach((col, i) => { obj[col] = row[i]; });
+            return obj;
+          });
+        }
+        return json.data;
+      }
+      if (json && typeof json === "object") {
+        // Single object fallback
+        return [json];
+      }
+      return [];
+    }
+
+    function populateDropdowns(keys) {
+      fieldASelect.innerHTML = "";
+      fieldBSelect.innerHTML = "";
+      keys.forEach((key) => {
+        fieldASelect.add(new Option(key, key));
+        fieldBSelect.add(new Option(key, key));
+      });
+
+      // Default to datafield2 and datafield5 if they exist (case-insensitive)
+      const findKey = (target, fallbackIdx) =>
+        keys.find(k => k.toLowerCase().includes(target)) || keys[fallbackIdx] || keys[0];
+
+      if (keys.length >= 2) {
+        fieldASelect.value = findKey("datafield2", 1);
+        fieldBSelect.value = findKey("datafield5", 4);
+      }
+    }
+
+    function renderTable() {
+      const query = searchBox.value.trim().toLowerCase();
+      const fieldA = fieldASelect.value;
+      const fieldB = fieldBSelect.value;
+
+      tableHead.innerHTML = `<tr>
+        <th>Row</th>
+        ${fieldKeys.map(k => `<th>${k}</th>`).join("")}
+      </tr>`;
+
+      tableBody.innerHTML = "";
+      rawRows.forEach((row, idx) => {
+        if (query) {
+          const match = fieldKeys.some(k => String(row[k] ?? "").toLowerCase().includes(query));
+          if (!match) return;
+        }
+
+        const tr = document.createElement("tr");
+        if (modifiedIndices.has(idx)) tr.classList.add("modified");
+
+        tr.innerHTML = `<td>${idx + 1}</td>` + fieldKeys.map(k => {
+          const val = row[k] ?? "";
+          const isSwappedCol = modifiedIndices.has(idx) && (k === fieldA || k === fieldB);
+          return `<td class="${isSwappedCol ? "swapped-cell" : ""}">${val}</td>`;
+        }).join("");
+
+        tableBody.appendChild(tr);
+      });
+    }
+
+    async function loadData() {
+      setStatus("Loading live data from RACE RESULT via Cloudflare Worker...", "info");
+      modifiedIndices.clear();
+      pushBtn.disabled = true;
+
+      try {
+        const res = await fetch(`${WORKER_BASE_URL}/api/data`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        rawRows = normalizeData(json);
+
+        if (!rawRows.length) {
+          setStatus("Connected, but no records were returned.", "error");
+          swapBtn.disabled = true;
+          return;
+        }
+
+        fieldKeys = Object.keys(rawRows[0]);
+        populateDropdowns(fieldKeys);
+        renderTable();
+        swapBtn.disabled = false;
+        setStatus(`Loaded ${rawRows.length} record(s) with ${fieldKeys.length} fields.`, "success");
+      } catch (err) {
+        setStatus(`Failed to load data: ${err.message}`, "error");
+      }
+    }
+
+    function performSwap() {
+      const fieldA = fieldASelect.value;
+      const fieldB = fieldBSelect.value;
+
+      if (fieldA === fieldB) {
+        setStatus("Please select two different fields to swap.", "error");
+        return;
+      }
+
+      rawRows.forEach((row, idx) => {
+        const temp = row[fieldA];
+        row[fieldA] = row[fieldB];
+        row[fieldB] = temp;
+        modifiedIndices.add(idx);
+      });
+
+      renderTable();
+      pushBtn.disabled = false;
+      setStatus(`Swapped "${fieldA}" ↔ "${fieldB}" locally across ${rawRows.length} record(s). Review highlighted cells, then click Push Changes.`, "info");
+    }
+
+    async function pushChanges() {
+      if (modifiedIndices.size === 0) return;
+
+      const recordsToPush = Array.from(modifiedIndices).map(idx => rawRows[idx]);
+      pushBtn.disabled = true;
+      setStatus(`Pushing ${recordsToPush.length} updated record(s) to RACE RESULT...`, "info");
+
+      try {
+        const res = await fetch(`${WORKER_BASE_URL}/api/update`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(recordsToPush),
+        });
+
+        const result = await res.json();
+        if (!res.ok || !result.ok) {
+          throw new Error(result.response || result.error || `HTTP ${res.status}`);
+        }
+
+        modifiedIndices.clear();
+        renderTable();
+        setStatus("Changes successfully pushed to RACE RESULT.", "success");
+      } catch (err) {
+        pushBtn.disabled = false;
+        setStatus(`Push failed: ${err.message}`, "error");
+      }
+    }
+
+    loadBtn.addEventListener("click", loadData);
+    swapBtn.addEventListener("click", performSwap);
+    pushBtn.addEventListener("click", pushChanges);
+    searchBox.addEventListener("input", renderTable);
+
+    // Auto-load on open
+    loadData();
+  </script>
+</body>
+</html>
