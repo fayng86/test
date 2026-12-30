@@ -274,7 +274,7 @@
 
 <script>
 const READ_URL = "https://api.raceresult.com/441705/X0JGMNX7UVGMIYSDN00Z5EYSXNDHHGCW";
-const DEFAULT_WORKER_URL = "https://rr-swap-441705.fayng86.workers.dev/";
+const DEFAULT_WORKER_URL = "https://rr-swap-441705.fayng86.workers.dev";
 
 const FIELD_GROUPS = [
   {
@@ -327,6 +327,21 @@ let rows = [];
 let originals = new Map();
 let dirtyBibs = new Set();
 
+function escapeHtml(val) {
+  return String(val ?? "").replace(/[&<>"']/g, (m) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[m]));
+}
+
+function getWorkerUrl() {
+  const input = document.getElementById("workerUrl");
+  return (input?.value || DEFAULT_WORKER_URL).trim().replace(/\/+$/, "");
+}
+
+function getToken() {
+  return (document.getElementById("token")?.value || "").trim();
+}
+
 function getCaseInsensitive(obj, key) {
   if (!obj) return "";
   if (key in obj) return obj[key];
@@ -356,9 +371,7 @@ function formatValue(val, isPii, maskPii) {
     if (s.length <= 4) return "••••";
     return `${"•".repeat(Math.min(8, s.length - 4))}${s.slice(-4)}`;
   }
-  return s.replace(/[&<>"']/g, (m) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[m]));
+  return escapeHtml(s);
 }
 
 function buildPayload() {
@@ -410,7 +423,7 @@ function renderBibSelect() {
     const bib = getBib(r);
     const name = getCaseInsensitive(r, "fullname") || "(No name)";
     const mark = dirtyBibs.has(bib) ? " *" : "";
-    return `<option value="${bib}">${bib} — ${name}${mark}</option>`;
+    return `<option value="${escapeHtml(bib)}">${escapeHtml(bib)} — ${escapeHtml(name)}${mark}</option>`;
   }).join("");
 
   if (prev && filtered.some((r) => getBib(r) === prev)) {
@@ -435,8 +448,8 @@ function renderSlotStrip(row, slotA, slotB) {
     return `
       <div class="slot-pill ${cls}" data-slot="${slot}">
         <div class="slot-num"><span>Slot ${slot}</span>${tag}</div>
-        <div class="slot-name">${name}</div>
-        <div class="slot-bib">Bib ${slotBib}</div>
+        <div class="slot-name">${escapeHtml(name)}</div>
+        <div class="slot-bib">Bib ${escapeHtml(slotBib)}</div>
       </div>
     `;
   }).join("");
@@ -559,25 +572,53 @@ function resetRow() {
 }
 
 async function pushModifiedRows() {
-  const workerUrl = (document.getElementById("saveUrl").value || DEFAULT_WORKER_URL).trim();
+  const workerUrl = getWorkerUrl();
+  const token = getToken();
   const payload = buildPayload();
   if (!payload.length) {
     setStatus("No modified rows to push.", "err");
     return;
   }
+  if (!workerUrl) {
+    setStatus("Worker URL is required.", "err");
+    return;
+  }
 
   setStatus(`Pushing ${payload.length} modified row(s)...`);
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+
     const res = await fetch(workerUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ eventId: "441705", updates: payload })
     });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${text}`);
+
+    const rawText = await res.text();
+    let parsed = null;
+    try { parsed = JSON.parse(rawText); } catch {}
+
+    if (!res.ok || !parsed?.ok) {
+      const failed = Array.isArray(parsed?.results)
+        ? parsed.results.filter((r) => !r.ok).map((r) => `Bib ${r.bib} (${r.status})`).join(", ")
+        : rawText;
+      if (Array.isArray(parsed?.results)) {
+        for (const r of parsed.results) {
+          if (r.ok) {
+            const current = rows.find((row) => getBib(row) === r.bib);
+            if (current) originals.set(r.bib, structuredClone(current));
+            dirtyBibs.delete(r.bib);
+          }
+        }
+        renderBibSelect();
+        renderComparison();
+      }
+      throw new Error(failed || `HTTP ${res.status}`);
+    }
 
     for (const item of payload) {
-      const current = rows.find((r) => getBib(r) === item.bib);
+      const current = rows.find((row) => getBib(row) === item.bib);
       if (current) originals.set(item.bib, structuredClone(current));
       dirtyBibs.delete(item.bib);
     }
@@ -590,15 +631,18 @@ async function pushModifiedRows() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const saveInput = document.getElementById("saveUrl");
-  if (saveInput && saveInput.value.includes("localhost")) {
-    saveInput.value = DEFAULT_WORKER_URL;
+  const workerInput = document.getElementById("workerUrl");
+  if (workerInput && !workerInput.value) {
+    workerInput.value = DEFAULT_WORKER_URL;
   }
   document.getElementById("loadBtn").addEventListener("click", loadData);
   document.getElementById("swapBtn").addEventListener("click", swapSlots);
   document.getElementById("resetRowBtn").addEventListener("click", resetRow);
   document.getElementById("pushBtn").addEventListener("click", pushModifiedRows);
-  document.getElementById("bibSearch").addEventListener("input", renderBibSelect);
+  document.getElementById("bibSearch").addEventListener("input", () => {
+    renderBibSelect();
+    renderComparison();
+  });
   for (const id of ["bibSelect", "slotA", "slotB", "changedOnly", "hideEmpty", "maskPii"]) {
     document.getElementById(id).addEventListener("change", renderComparison);
   }
